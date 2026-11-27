@@ -5,6 +5,7 @@ from glob import glob
 from os import listdir
 from os.path import basename, exists, isdir, isfile, join
 from re import split as re_split
+
 from enigma import eStreamServer
 
 from Components.SystemInfo import BoxInfo
@@ -227,12 +228,22 @@ class TranscodingCapabilities:
 		dream = exists(join(self.dev_root, "venc0")) and exists(join(self.dev_root, "aenc0"))
 		if dream:
 			indices.add(0)
+		# Enigma2 allocates two streaming sessions on the GTX.
+		gtx = not indices and isfile("/usr/bin/gtx-transcode") and exists(join(self.dev_root, "amvenc_avc"))
+		if gtx:
+			indices.update((0, 1))
 		for index in sorted(indices):
 			# The supported receiver families expose at most encoder 0 and 1.
 			# Do not advertise untested auxiliary devices as configurable encoders.
 			if index > 1:
 				continue
 			encoder = EncoderCapability(index, join(self.proc_root, str(index)), self.dev_root, dream=dream and index == 0)
+			if gtx:
+				encoder.is_native = True
+				encoder.choices["videocodec"] = ["h264", "h265"] if exists(join(self.dev_root, "HevcEnc")) else ["h264"]
+				encoder.choices["audiocodec"] = ["aac"]
+				encoder.choices["resolution"] = ["160x120", "320x240", "640x360", "720x480", "720x576", "768x576", "1024x576", "1280x720", "1440x1080", "1920x1080"]
+				encoder.choices["framerate"] = ["23976", "24000", "25000", "29970", "30000"]
 			if encoder.usable:
 				self.encoders.append(encoder)
 
