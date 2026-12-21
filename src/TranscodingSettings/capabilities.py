@@ -232,6 +232,10 @@ class TranscodingCapabilities:
 		gtx = not indices and isfile("/usr/bin/gtx-transcode") and exists(join(self.dev_root, "amvenc_avc"))
 		if gtx:
 			indices.update((0, 1))
+		# One streaming session on the H.264 encoder of Cedrus (Allwinner H6).
+		sunxi = not indices and isfile("/usr/bin/h6-transcode") and self._has_v4l2_device("cedrus-enc")
+		if sunxi:
+			indices.add(0)
 		for index in sorted(indices):
 			# The supported receiver families expose at most encoder 0 and 1.
 			# Do not advertise untested auxiliary devices as configurable encoders.
@@ -244,8 +248,25 @@ class TranscodingCapabilities:
 				encoder.choices["audiocodec"] = ["aac"]
 				encoder.choices["resolution"] = ["160x120", "320x240", "640x360", "720x480", "720x576", "768x576", "1024x576", "1280x720", "1440x1080", "1920x1080"]
 				encoder.choices["framerate"] = ["23976", "24000", "25000", "29970", "30000"]
+			if sunxi:
+				encoder.is_native = True
+				encoder.choices["videocodec"] = ["h264"]
+				encoder.choices["audiocodec"] = ["aac"]
+				encoder.choices["resolution"] = ["640x360", "720x576", "1024x576", "1280x720", "1920x1080"]
+				encoder.choices["framerate"] = ["23976", "24000", "25000", "29970", "30000"]
 			if encoder.usable:
 				self.encoders.append(encoder)
+
+	@staticmethod
+	def _has_v4l2_device(name):
+		for path in glob("/sys/class/video4linux/video*/name"):
+			try:
+				with open(path, "r", encoding="UTF-8", errors="ignore") as handle:
+					if handle.read().strip() == name:
+						return True
+			except OSError:
+				pass
+		return False
 
 	def _probe_stream_server_api(self):
 		try:
