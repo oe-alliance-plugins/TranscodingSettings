@@ -60,15 +60,16 @@ def _pid_running(pid):
 		return False
 
 
-def _pid_matches_daemon(pid):
+def _pid_matches_daemon(pid, binary=None):
 	if not _pid_running(pid):
 		return False
-	binary = realpath(CAPABILITIES.live555_binary)
+	if binary is None:
+		binary = realpath(CAPABILITIES.live555_binary)
 	try:
 		target = readlink(f"/proc/{int(pid)}/exe")
 		if target.endswith(" (deleted)"):
 			target = target[:-10]
-		if realpath(target) == binary:
+		if target == binary or realpath(target) == binary:
 			return True
 	except OSError:
 		pass
@@ -97,8 +98,9 @@ def _find_daemon_pid():
 		entries = listdir("/proc")
 	except OSError:
 		return None
+	binary = realpath(CAPABILITIES.live555_binary)  # Resolved once, not for every process.
 	for entry in entries:
-		if entry.isdigit() and _pid_matches_daemon(entry):
+		if entry.isdigit() and _pid_matches_daemon(entry, binary):
 			return int(entry)
 	return None
 
@@ -695,9 +697,12 @@ def apply_live_streaming_state(session=None):
 			if controller is not None:
 				controller.disable()
 		stop_live_stream_controller()
-		error = stop_live555_daemon()
-		if error:
-			errors.append(error)
+		if running:
+			error = stop_live555_daemon()
+			if error:
+				errors.append(error)
+		else:  # This is what stop_live555_daemon() does when no daemon runs, without looking through all processes again.
+			_remove_stale_pidfile()
 		return errors
 
 	if not CAPABILITIES.has_live555_binary:
